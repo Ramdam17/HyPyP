@@ -70,8 +70,12 @@ def details(path: pathlib.Path) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--details", action="store_true", help="print the per-package table")
-    parser.add_argument("args", nargs="+", help="SCOPE REPORT, or REPORT with --details")
+    parser.add_argument(
+        "--details", action="store_true", help="print the per-package table"
+    )
+    parser.add_argument(
+        "args", nargs="+", help="SCOPE REPORT, or REPORT with --details"
+    )
     ns = parser.parse_args()
     if ns.details:
         print(details(pathlib.Path(ns.args[0])))
