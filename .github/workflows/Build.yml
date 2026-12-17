@@ -12,7 +12,9 @@ env:
   # once per job in a dedicated step (cached across runs), and the tests then
   # run behind an unreachable proxy, so a test that reaches the network fails
   # at once instead of depending on the availability of a remote server.
-  MNE_DATA: ${{ github.workspace }}/../mne_data
+  # actions/cache refuses a path that contains '..', so the folder sits
+  # inside the workspace; pytest only collects tests/ and never sees it.
+  MNE_DATA: ${{ github.workspace }}/.mne_data
 
 jobs:
   lint:
