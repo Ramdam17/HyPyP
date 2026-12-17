@@ -1,0 +1,104 @@
+name: Mutation tests
+
+# Runs the fixed list of mutants of .github/mutants/mutants.toml: each mutant
+# is a deliberately broken version of the code that the tests must detect.
+# The list is checked every night, by hand, and on any push that changes the
+# list, its runner or this workflow. Scheduled runs only happen on the
+# default branch. The CuPy mutants cannot run on GitHub's machines; they are
+# checked on a CUDA cluster with the same script and --backends cupy.
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/mutants/**"
+      - ".github/scripts/run_mutants.py"
+      - ".github/workflows/Mutation.yml"
+
+permissions:
+  contents: read
+
+env:
+  MNE_DATA: ${{ github.workspace }}/.mne_data
+
+jobs:
+  # NumPy, numba and torch on CPU: every mutant of these backends.
+  linux:
+    name: Mutants of numpy, numba and torch (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies with numba
+        run: uv sync --locked --python 3.12 --extra numba --group dev
+
+      - name: Install the CPU build of torch at the locked version
+        run: |
+          TORCH_VERSION=$(uv run --no-sync python -c "import tomllib; lock = tomllib.load(open('uv.lock', 'rb')); print(next(p['version'] for p in lock['package'] if p['name'] == 'torch'))")
+          echo "Locked torch version: ${TORCH_VERSION}"
+          uv pip install "torch==${TORCH_VERSION}" --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Fetch the example data
+        uses: ./.github/actions/example-data
+
+      - name: Run the mutants (network blocked)
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+        run: >
+          uv run --no-sync python .github/scripts/run_mutants.py
+          --backends numpy,numba,torch --report "${RUNNER_TEMP}/mutants-linux.json"
+
+      - name: Upload the verdicts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-linux
+          path: ${{ runner.temp }}/mutants-linux.json
+          if-no-files-found: warn
+
+  # Metal and MPS exist only on Apple Silicon.
+  macos:
+    name: Mutants of Metal and MPS (macOS)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies with numba, torch and Metal
+        run: uv sync --locked --python 3.12 --extra numba --extra torch --extra metal --group dev
+
+      - name: Fetch the example data
+        uses: ./.github/actions/example-data
+
+      - name: Run the mutants (network blocked)
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+        run: >
+          uv run --no-sync python .github/scripts/run_mutants.py
+          --backends metal,mps --report "${RUNNER_TEMP}/mutants-macos.json"
+
+      - name: Upload the verdicts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-macos
+          path: ${{ runner.temp }}/mutants-macos.json
+          if-no-files-found: warn

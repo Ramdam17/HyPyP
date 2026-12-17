@@ -1,0 +1,1006 @@
+# Fixed list of mutants of HyPyP: deliberately broken versions of the code
+# that the test suite must detect. Read by .github/scripts/run_mutants.py and
+# run every night by .github/workflows/Mutation.yml.
+#
+# Each mutant replaces one piece of text (`old`, which must occur exactly once
+# in `file`) by another (`new`). `backend` is the compute backend whose code
+# the mutant changes: a job that cannot execute it reports the mutant as not
+# checkable. Each check runs pytest on `run`; it counts only when every node
+# id or path of `requires` (by default `run` itself) exists in the checkout,
+# so a mutant whose test is not merged yet is reported as not checkable
+# instead of failing. A mutant is killed when every check that counts fails
+# and survives when one of them passes; `expect = "survives"` marks a known
+# gap of the suite, and the runner fails if such a mutant gets killed, so that
+# the list is updated.
+
+[[mutant]]
+id = "t1-coh-amp"
+backend = "numpy"
+file = "hypyp/sync/coh.py"
+old = '''
+"""NumPy implementation of Coherence."""
+        c = np.real(complex_signal)
+        s = np.imag(complex_signal)
+        amp = np.abs(complex_signal) ** 2'''
+new = '''
+"""NumPy implementation of Coherence."""
+        c = np.real(complex_signal)
+        s = np.imag(complex_signal)
+        amp = np.abs(complex_signal)'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestCoh::test_coh_numba_vs_numpy"]
+
+[[mutant]]
+id = "t1-wpli-rms"
+backend = "numpy"
+file = "hypyp/sync/wpli.py"
+old = '''
+con_den = np.mean(np.abs(np.imag(dphi)), axis=4)'''
+new = '''
+con_den = np.sqrt(np.mean(np.imag(dphi) ** 2, axis=4))'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestWPLI::test_wpli_numba_vs_numpy"]
+
+[[mutant]]
+id = "t1-envcorr-power"
+backend = "numpy"
+file = "hypyp/sync/envelope_corr.py"
+old = '''
+env = np.abs(complex_signal)
+        mu_env = np.mean(env, axis=3).reshape(n_epoch, n_freq, n_ch_total, 1)'''
+new = '''
+env = np.abs(complex_signal) ** 2
+        mu_env = np.mean(env, axis=3).reshape(n_epoch, n_freq, n_ch_total, 1)'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestEnvCorr::test_envcorr_numba_vs_numpy"]
+
+[[mutant]]
+id = "t1-powcorr-amp"
+backend = "numpy"
+file = "hypyp/sync/pow_corr.py"
+old = '''
+env = np.abs(complex_signal) ** 2
+        mu_env = np.mean(env, axis=3).reshape(n_epoch, n_freq, n_ch_total, 1)'''
+new = '''
+env = np.abs(complex_signal)
+        mu_env = np.mean(env, axis=3).reshape(n_epoch, n_freq, n_ch_total, 1)'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestPowCorr::test_powcorr_numba_vs_numpy"]
+
+[[mutant]]
+id = "t1-imcoh-real"
+backend = "numpy"
+file = "hypyp/sync/imaginary_coh.py"
+old = '''
+con = np.abs(np.imag(dphi)) / np.sqrt('''
+new = '''
+con = np.abs(np.real(dphi)) / np.sqrt('''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestImCoh::test_imcoh_numba_vs_numpy"]
+
+[[mutant]]
+id = "t1-pli-real"
+backend = "numpy"
+file = "hypyp/sync/pli.py"
+old = '''
+con = np.abs(np.mean(np.sign(np.imag(dphi)), axis=4))'''
+new = '''
+con = np.abs(np.mean(np.sign(np.real(dphi)), axis=4))'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestPLI::test_pli_numba_vs_numpy"]
+
+[[mutant]]
+id = "t1-c1-pli-real-all"
+backend = "numpy"
+file = "hypyp/sync/pli.py"
+old = '''
+return super().compute(complex_signal, n_samp, transpose_axes)'''
+new = '''
+c = np.real(complex_signal)
+        s = np.imag(complex_signal)
+        re = c[:, :, :, None, :] * c[:, :, None, :, :] + s[:, :, :, None, :] * s[:, :, None, :, :]
+        return np.abs(np.mean(np.sign(re), axis=-1))'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+
+[[mutant]]
+id = "t1-c1b-pli-real-all"
+backend = "numpy"
+file = "hypyp/sync/pli.py"
+old = '''
+return super().compute(complex_signal, n_samp, transpose_axes)'''
+new = '''
+result = super().compute(complex_signal, n_samp, transpose_axes)
+        if not isinstance(result, np.ndarray):
+            return result
+        c = np.real(complex_signal)
+        s = np.imag(complex_signal)
+        re = c[:, :, :, None, :] * c[:, :, None, :, :] + s[:, :, :, None, :] * s[:, :, None, :, :]
+        return np.abs(np.mean(np.sign(re), axis=-1))'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+
+[[mutant]]
+id = "t1-c2-wpli-x09-all"
+backend = "numpy"
+file = "hypyp/sync/wpli.py"
+old = '''
+return super().compute(complex_signal, n_samp, transpose_axes)'''
+new = '''
+return 0.9 * super().compute(complex_signal, n_samp, transpose_axes)'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+
+[[mutant]]
+id = "t1-c2b-wpli-x09-all"
+backend = "numpy"
+file = "hypyp/sync/wpli.py"
+old = '''
+return super().compute(complex_signal, n_samp, transpose_axes)'''
+new = '''
+result = super().compute(complex_signal, n_samp, transpose_axes)
+        return result * 0.9 if isinstance(result, np.ndarray) else result'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+
+[[mutant]]
+id = "t1-m01-plv-n1"
+backend = "numpy"
+file = "hypyp/sync/plv.py"
+old = '''
+con = abs(dphi) / n_samp'''
+new = '''
+con = abs(dphi) / (n_samp + 1)'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_stats.py::test_pair_connectivity_frequency_list_singleton_dims"]
+
+[[mutant]]
+id = "t1-m02-ccorr-uncentred"
+backend = "numpy"
+file = "hypyp/sync/ccorr.py"
+old = '''
+angle = np.sin(angle - mu_angle)
+
+        formula'''
+new = '''
+angle = np.sin(angle)
+
+        formula'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestCCorr::test_ccorr_vs_scipy_reference"]
+
+[[mutant]]
+id = "t1-m09-accorr-product-sign"
+backend = "numpy"
+file = "hypyp/sync/base.py"
+old = '''
+        - np.einsum(formula, imag, imag.transpose(transpose_axes))
+        + 1j'''
+new = '''
+        + np.einsum(formula, imag, imag.transpose(transpose_axes))
+        + 1j'''
+[[mutant.check]]
+run = ["tests/test_sync_reference.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestAccorrOptimizations::test_numpy_vs_reference"]
+
+[[mutant]]
+id = "t2-pli-torch-drop-last"
+backend = "torch"
+file = "hypyp/sync/pli.py"
+old = '''
+n_epochs, n_freq, n_ch, n_times = sig.shape
+        c, s = sig.real, sig.imag  # (E, F, C, T)'''
+new = '''
+sig = sig[..., :-1]
+        n_epochs, n_freq, n_ch, n_times = sig.shape
+        c, s = sig.real, sig.imag  # (E, F, C, T)'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestPLI::test_pli_torch_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-wpli-torch-drop-last"
+backend = "torch"
+file = "hypyp/sync/wpli.py"
+old = '''
+n_epochs, n_freq, n_ch, n_times = sig.shape
+        c, s = sig.real, sig.imag
+
+        con = torch.zeros('''
+new = '''
+sig = sig[..., :-1]
+        n_epochs, n_freq, n_ch, n_times = sig.shape
+        c, s = sig.real, sig.imag
+
+        con = torch.zeros('''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestWPLI::test_wpli_torch_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-plv-torch-drop-last"
+backend = "torch"
+file = "hypyp/sync/plv.py"
+old = '''
+phase = sig / torch.abs(sig)
+        c, s = phase.real, phase.imag'''
+new = '''
+phase = (sig / torch.abs(sig))[..., :-1]
+        c, s = phase.real, phase.imag'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestPLV::test_plv_torch_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-pli-metal-drop-last"
+backend = "metal"
+file = "hypyp/sync/kernels/metal_phase.py"
+old = '''
+float sign_sum = 0.0;
+    for (uint t = 0; t < n_t; t++) {'''
+new = '''
+float sign_sum = 0.0;
+    for (uint t = 0; t < n_t - 1; t++) {'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestPLI::test_pli_metal_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-wpli-metal-drop-last"
+backend = "metal"
+file = "hypyp/sync/kernels/metal_phase.py"
+old = '''
+float im_sum = 0.0, abs_sum = 0.0;
+    for (uint t = 0; t < n_t; t++) {'''
+new = '''
+float im_sum = 0.0, abs_sum = 0.0;
+    for (uint t = 0; t < n_t - 1; t++) {'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestWPLI::test_wpli_metal_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-plv-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/plv.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-ccorr-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/ccorr.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-accorr-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/accorr.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-coh-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/coh.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-imcoh-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/imaginary_coh.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-pli-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/pli.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestPLI::test_pli_numba_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-wpli-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/wpli.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestWPLI::test_wpli_numba_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-envcorr-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/envelope_corr.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-powcorr-numba-entry-drop-last"
+backend = "numba"
+file = "hypyp/sync/pow_corr.py"
+old = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_numba(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-plv-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/plv.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-ccorr-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/ccorr.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-accorr-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/accorr.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-coh-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/coh.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-imcoh-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/imaginary_coh.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-pli-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/pli.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestPLI::test_pli_torch_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-wpli-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/wpli.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestWPLI::test_wpli_torch_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-envcorr-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/envelope_corr.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-powcorr-torch-entry-drop-last"
+backend = "torch"
+file = "hypyp/sync/pow_corr.py"
+old = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_torch(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-accorr-metal-entry-drop-last"
+backend = "metal"
+file = "hypyp/sync/accorr.py"
+old = '''
+    def _compute_metal(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_metal(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-pli-metal-entry-drop-last"
+backend = "metal"
+file = "hypyp/sync/pli.py"
+old = '''
+    def _compute_metal(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_metal(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestPLI::test_pli_metal_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-wpli-metal-entry-drop-last"
+backend = "metal"
+file = "hypyp/sync/wpli.py"
+old = '''
+    def _compute_metal(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_metal(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+[[mutant.check]]
+run = ["tests/test_sync.py::TestWPLI::test_wpli_metal_vs_numpy"]
+requires = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-plv-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/plv.py"
+old = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):'''
+new = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-ccorr-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/ccorr.py"
+old = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):'''
+new = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-accorr-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/accorr.py"
+old = '''
+    def _compute_cuda(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_cuda(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-coh-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/coh.py"
+old = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):'''
+new = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-imcoh-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/imaginary_coh.py"
+old = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):'''
+new = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-pli-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/pli.py"
+old = '''
+    def _compute_cuda(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_cuda(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-wpli-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/wpli.py"
+old = '''
+    def _compute_cuda(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:'''
+new = '''
+    def _compute_cuda(
+        self, complex_signal: np.ndarray, n_samp: int, transpose_axes: tuple
+    ) -> np.ndarray:
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-envcorr-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/envelope_corr.py"
+old = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):'''
+new = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "t2-powcorr-cuda-entry-drop-last"
+backend = "cupy"
+file = "hypyp/sync/pow_corr.py"
+old = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):'''
+new = '''
+    def _compute_cuda(self, complex_signal, n_samp, transpose_axes):
+        complex_signal = complex_signal[..., :-1]  # mutant: the last time sample is lost'''
+[[mutant.check]]
+run = ["tests/test_sync_backends.py"]
+
+[[mutant]]
+id = "rel-metal-request-degrades"
+backend = "metal"
+file = "hypyp/sync/base.py"
+old = '''
+            if METAL_AVAILABLE:
+                return "metal", "mps"'''
+new = '''
+            if METAL_AVAILABLE:
+                return "numpy", "cpu"'''
+[[mutant.check]]
+run = ["tests/test_sync.py::TestBackendCapability::test_metal_request_never_silently_degrades"]
+
+[[mutant]]
+id = "pdc-axis"
+backend = "numpy"
+file = "hypyp/mvarica.py"
+old = '''
+result = np.abs(a / np.sqrt(np.sum(a.conj() * a, axis=0, keepdims=True)))'''
+new = '''
+result = np.abs(a / np.sqrt(np.sum(a.conj() * a, axis=1, keepdims=True)))'''
+[[mutant.check]]
+run = ["tests/test_pdc.py::test_pdc_recovers_the_known_process", "tests/test_pdc.py::test_pdc_columns_have_unit_norm"]
+
+[[mutant]]
+id = "t3-numba-coh-nan"
+backend = "numba"
+file = "hypyp/sync/coh.py"
+note = "repairs a known defect: strict expected failures turn into passes"
+old = '''
+                        else:
+                            val = 0.0
+                        con[e, f, i, j] = val'''
+new = '''
+                        else:
+                            val = np.nan
+                        con[e, f, i, j] = val'''
+[[mutant.check]]
+run = ["tests/test_sync_edge_cases.py"]
+
+[[mutant]]
+id = "t3-torch-powcorr-noguard"
+backend = "torch"
+file = "hypyp/sync/pow_corr.py"
+note = "repairs a known defect: strict expected failures turn into passes"
+old = '''
+norm = torch.where(norm == 0, torch.ones_like(norm), norm)'''
+new = '''
+norm = norm'''
+[[mutant.check]]
+run = ["tests/test_sync_edge_cases.py"]
+
+[[mutant]]
+id = "t3-freq-bands-pad-edge"
+backend = "numpy"
+file = "hypyp/analyses.py"
+old = '''
+                        **filter_options,
+                        verbose=False,'''
+new = '''
+                        **filter_options,
+                        pad="edge",
+                        verbose=False,'''
+[[mutant.check]]
+run = ["tests/test_freq_bands_edge_samples.py"]
+
+[[mutant]]
+id = "t4-single-freq-fix"
+backend = "numpy"
+file = "hypyp/analyses.py"
+note = "repairs a known defect: strict expected failures turn into passes"
+old = '''
+freqs=np.arange(freq_range[0], freq_range[1], 1),'''
+new = '''
+freqs=np.arange(freq_range[0], freq_range[1] + 1, 1),'''
+[[mutant.check]]
+run = ["tests/test_analyses_reference.py::test_compute_single_freq_includes_every_integer_frequency"]
+
+[[mutant]]
+id = "t4-f-oneway-fix"
+backend = "numpy"
+file = "hypyp/stats.py"
+note = "repairs a known defect: strict expected failures turn into passes"
+old = '''
+return scipy.stats.f_oneway(arg[0], arg[1])[0]'''
+new = '''
+return scipy.stats.f_oneway(*arg)[0]'''
+[[mutant.check]]
+run = ["tests/test_stats_reference.py::test_f_oneway_three_groups_matches_scipy"]
+
+[[mutant]]
+id = "t4-mvar-copy-fix"
+backend = "numpy"
+file = "hypyp/mvarica.py"
+note = "repairs a known defect: strict expected failures turn into passes"
+old = '''
+mvar_copy = self.__class__(self.order)'''
+new = '''
+mvar_copy = self.__class__(self.order, self.fit_method, self.delta)'''
+[[mutant.check]]
+run = ["tests/test_mvarica_reference.py::test_mvar_copy_keeps_delta_and_fit_method"]
+
+[[mutant]]
+id = "survivor-cupy-warn-off"
+backend = "numpy"
+file = "hypyp/sync/base.py"
+expect = "survives"
+old = '''
+            warnings.warn(
+                "CuPy not available'''
+new = '''
+            if False: warnings.warn(
+                "CuPy not available'''
+[[mutant.check]]
+run = ["tests/"]
+
+[[mutant]]
+id = "survivor-metal-warn-off"
+backend = "numpy"
+file = "hypyp/sync/base.py"
+expect = "survives"
+old = '''
+            warnings.warn(
+                "PyObjC Metal not available'''
+new = '''
+            if False: warnings.warn(
+                "PyObjC Metal not available'''
+[[mutant.check]]
+run = ["tests/"]
+
+[[mutant]]
+id = "survivor-plv-torch-is-numpy"
+backend = "torch"
+file = "hypyp/sync/plv.py"
+expect = "survives"
+old = '''
+        device = self._device
+        complex_type = torch.complex64 if device == "mps" else torch.complex128
+
+        sig = torch.from_numpy(complex_signal).to(device=device, dtype=complex_type)
+
+        # Normalize'''
+new = '''
+        return self._compute_numpy(complex_signal, n_samp, transpose_axes)
+        device = self._device
+        complex_type = torch.complex64 if device == "mps" else torch.complex128
+
+        sig = torch.from_numpy(complex_signal).to(device=device, dtype=complex_type)
+
+        # Normalize'''
+[[mutant.check]]
+run = ["tests/test_sync.py"]
+
+[[mutant]]
+id = "survivor-ccorr-circmean-torch-raises"
+backend = "torch"
+file = "hypyp/sync/ccorr.py"
+expect = "survives"
+old = '''
+        device = self._device
+        float_type = torch.float32 if device == "mps" else torch.float64
+
+        # Step 1: Circular mean in float64 on CPU (precision-critical)'''
+new = '''
+        raise RuntimeError('mutant: dead code called')
+        device = self._device
+        float_type = torch.float32 if device == "mps" else torch.float64
+
+        # Step 1: Circular mean in float64 on CPU (precision-critical)'''
+[[mutant.check]]
+run = ["tests/"]
+
+[[mutant]]
+id = "survivor-queue-cache-off"
+backend = "metal"
+file = "hypyp/sync/kernels/_metal_dispatch.py"
+expect = "survives"
+old = '''
+@lru_cache(maxsize=8)
+def _get_command_queue(device):'''
+new = '''
+def _get_command_queue(device):'''
+[[mutant.check]]
+run = ["tests/test_sync.py"]
+
+[[mutant]]
+id = "survivor-signal-noise-off"
+backend = "numpy"
+file = "hypyp/signal.py"
+expect = "survives"
+old = '''
+self.y += level * np.random.normal(0, 1, self.n_points)'''
+new = '''
+self.y += 0.0 * np.random.normal(0, 1, self.n_points)'''
+[[mutant.check]]
+run = ["tests/test_signal.py"]
+
+[[mutant]]
+id = "survivor-cluster-p-nan"
+backend = "numpy"
+file = "hypyp/stats.py"
+expect = "survives"
+old = '''
+        cluster_p_values=cluster_p_values,
+        H0=H0,
+        F_obs_plot=F_obs_plot,
+    )
+
+
+def statscluster('''
+new = '''
+        cluster_p_values=np.full_like(cluster_p_values, np.nan),
+        H0=H0,
+        F_obs_plot=F_obs_plot,
+    )
+
+
+def statscluster('''
+[[mutant.check]]
+run = ["tests/test_stats.py"]
+
+[[mutant]]
+id = "survivor-cluster-p-one"
+backend = "numpy"
+file = "hypyp/stats.py"
+expect = "survives"
+old = '''
+        cluster_p_values=cluster_p_values,
+        H0=H0,
+        F_obs_plot=F_obs_plot,
+    )
+
+
+def statscluster('''
+new = '''
+        cluster_p_values=np.ones_like(cluster_p_values),
+        H0=H0,
+        F_obs_plot=F_obs_plot,
+    )
+
+
+def statscluster('''
+[[mutant.check]]
+run = ["tests/test_stats.py"]
