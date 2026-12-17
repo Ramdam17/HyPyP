@@ -1,0 +1,32 @@
+name: Example data
+description: >
+  Restore the public example files of HyPyP from the cache, or fetch them from
+  the HypypData repository into $MNE_DATA/HypypData with three attempts. The
+  tests then run behind an unreachable proxy, so this is the only step of a
+  job that reaches the network for data.
+
+inputs:
+  python:
+    description: Command that runs the Python interpreter where hypyp is installed.
+    default: uv run --no-sync python
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the example data cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.MNE_DATA }}/HypypData
+        key: hypypdata-${{ hashFiles('hypyp/datasets.py') }}
+
+    - name: Fetch the example data files
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          if ${{ inputs.python }} -c "from hypyp import datasets; [datasets.fetch(name) for name in sorted(datasets._REGISTRY)]"; then
+            exit 0
+          fi
+          echo "Fetch attempt ${attempt} failed; retrying in 30 s"
+          sleep 30
+        done
+        exit 1

@@ -9,11 +9,12 @@ permissions:
 env:
   # The test suite reads public example files that hypyp.datasets fetches
   # from the HypypData repository into $MNE_DATA/HypypData. They are fetched
-  # once per job in a dedicated step (cached across runs), and the tests then
-  # run behind an unreachable proxy, so a test that reaches the network fails
-  # at once instead of depending on the availability of a remote server.
-  # actions/cache refuses a path that contains '..', so the folder sits
-  # inside the workspace; pytest only collects tests/ and never sees it.
+  # once per job by the example-data action (cached across runs), and the
+  # tests then run behind an unreachable proxy, so a test that reaches the
+  # network fails at once instead of depending on the availability of a
+  # remote server. actions/cache refuses a path that contains '..', so the
+  # folder sits inside the workspace; pytest only collects tests/ and never
+  # sees it.
   MNE_DATA: ${{ github.workspace }}/.mne_data
 
 jobs:
@@ -55,29 +56,21 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --python ${{ matrix.python-version }} --group dev
 
-      - name: Restore the example data cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.MNE_DATA }}/HypypData
-          key: hypypdata-${{ hashFiles('hypyp/datasets.py') }}
-
-      - name: Fetch the example data files
-        run: |
-          for attempt in 1 2 3; do
-            if uv run --no-sync python -c "from hypyp import datasets; [datasets.fetch(name) for name in sorted(datasets._REGISTRY)]"; then
-              exit 0
-            fi
-            echo "Fetch attempt ${attempt} failed; retrying in 30 s"
-            sleep 30
-          done
-          exit 1
+      - name: Fetch the example data
+        uses: ./.github/actions/example-data
 
       - name: Test with pytest (network blocked)
         env:
           HTTP_PROXY: http://127.0.0.1:9
           HTTPS_PROXY: http://127.0.0.1:9
           NO_PROXY: ""
-        run: uv run --no-sync pytest tests/ -rs
+        run: |
+          set -o pipefail
+          uv run --no-sync pytest tests/ -rsx | tee pytest.log
+
+      - name: Report the backends this job tested
+        if: always()
+        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log
 
   # The build job installs no accelerated backend, so every numba and torch
   # test is skipped there. This job runs them on CPU: numba from the lock,
@@ -105,31 +98,10 @@ jobs:
           uv pip install "torch==${TORCH_VERSION}" --extra-index-url https://download.pytorch.org/whl/cpu
 
       - name: Report the backends this job can execute
-        run: |
-          uv run --no-sync python -c "
-          import numba, torch
-          from hypyp.sync import base
-          print('numba', numba.__version__, '| torch', torch.__version__)
-          for flag in ('NUMBA_AVAILABLE', 'TORCH_AVAILABLE', 'MPS_AVAILABLE', 'CUDA_AVAILABLE', 'METAL_AVAILABLE', 'CUPY_AVAILABLE'):
-              print(flag, getattr(base, flag))
-          "
+        run: uv run --no-sync python .github/scripts/report_backends.py
 
-      - name: Restore the example data cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.MNE_DATA }}/HypypData
-          key: hypypdata-${{ hashFiles('hypyp/datasets.py') }}
-
-      - name: Fetch the example data files
-        run: |
-          for attempt in 1 2 3; do
-            if uv run --no-sync python -c "from hypyp import datasets; [datasets.fetch(name) for name in sorted(datasets._REGISTRY)]"; then
-              exit 0
-            fi
-            echo "Fetch attempt ${attempt} failed; retrying in 30 s"
-            sleep 30
-          done
-          exit 1
+      - name: Fetch the example data
+        uses: ./.github/actions/example-data
 
       - name: Test with pytest (network blocked)
         env:
@@ -138,7 +110,11 @@ jobs:
           NO_PROXY: ""
         run: |
           set -o pipefail
-          uv run --no-sync pytest tests/ -rs | tee pytest.log
+          uv run --no-sync pytest tests/ -rsx | tee pytest.log
+
+      - name: Report the backends this job tested
+        if: always()
+        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log
 
       - name: Fail if a numba or torch test was skipped
         run: |
@@ -146,3 +122,214 @@ jobs:
             echo "::error::numba or torch tests were skipped although both backends were installed"
             exit 1
           fi
+
+  # Runs the suite with every direct dependency at the lowest version that
+  # pyproject.toml allows (uv's lowest-direct resolution, numba extra
+  # included; torch is left out because its PyPI Linux wheel pulls the CUDA
+  # libraries). The declared floors cannot start the suite today: matplotlib
+  # 3.7.2 and meshio 5.3.4 fail under numpy 2.2.3. The job therefore does not
+  # block until the pull request that corrects the floors makes it blocking.
+  minimum-versions:
+    name: Test at the declared minimum versions
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python 3.11
+        run: uv python install 3.11
+
+      - name: Resolve the declared minimum versions
+        run: |
+          uv pip compile pyproject.toml --extra numba --resolution lowest-direct \
+            --python-version 3.11 --no-header -o "${RUNNER_TEMP}/min-requirements.txt"
+          cat "${RUNNER_TEMP}/min-requirements.txt"
+
+      - name: Install them with the locked test runner
+        run: |
+          read PYTEST_VERSION PYTEST_MOCK_VERSION < <(uv run --no-project --python 3.11 python -c "import tomllib; lock = tomllib.load(open('uv.lock', 'rb')); v = {p['name']: p['version'] for p in lock['package']}; print(v['pytest'], v['pytest-mock'])")
+          echo "Locked pytest ${PYTEST_VERSION}, pytest-mock ${PYTEST_MOCK_VERSION}"
+          uv venv --python 3.11 "${RUNNER_TEMP}/min-env"
+          uv pip install --python "${RUNNER_TEMP}/min-env" -r "${RUNNER_TEMP}/min-requirements.txt" \
+            "pytest==${PYTEST_VERSION}" "pytest-mock==${PYTEST_MOCK_VERSION}"
+          uv pip install --python "${RUNNER_TEMP}/min-env" --no-deps -e .
+          uv pip freeze --python "${RUNNER_TEMP}/min-env"
+
+      - name: Fetch the example data
+        uses: ./.github/actions/example-data
+        with:
+          python: ${{ runner.temp }}/min-env/bin/python
+
+      - name: Test with pytest (network blocked)
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+        run: |
+          set -o pipefail
+          "${RUNNER_TEMP}/min-env/bin/python" -m pytest tests/ -rsx | tee pytest.log
+
+      - name: Report the backends this job tested
+        if: always()
+        run: '"${RUNNER_TEMP}/min-env/bin/python" .github/scripts/report_backends.py pytest.log'
+
+  # Builds the sdist, then the wheel from the sdist, installs the wheel next
+  # to the locked development dependencies in a fresh environment, and runs
+  # the tests from a copy outside the checkout, so that the installed package
+  # is imported and not the source tree.
+  wheel:
+    name: Test the package installed from its wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Build the sdist and the wheel
+        run: |
+          uv build
+          ls -l dist/
+
+      - name: Check the wheel contents
+        run: |
+          uv run --no-project --python 3.12 python - <<'EOF'
+          import glob, zipfile
+          (wheel,) = glob.glob("dist/*.whl")
+          names = zipfile.ZipFile(wheel).namelist()
+          print(f"{wheel}: {len(names)} files")
+          for name in sorted(names):
+              print(" ", name)
+          # viz.py loads this mesh at run time; the package must ship it.
+          assert "hypyp/data/Basehead.obj" in names, "Basehead.obj is missing"
+          EOF
+
+      - name: Install the wheel with the locked development dependencies
+        run: |
+          uv export --locked --group dev --no-emit-project --no-hashes \
+            -o "${RUNNER_TEMP}/requirements-dev.txt"
+          uv venv --python 3.12 "${RUNNER_TEMP}/wheel-env"
+          uv pip install --python "${RUNNER_TEMP}/wheel-env" \
+            -r "${RUNNER_TEMP}/requirements-dev.txt" dist/*.whl
+
+      - name: Copy the tests outside the checkout
+        run: |
+          mkdir -p "${RUNNER_TEMP}/wheel-tests"
+          cp -R tests "${RUNNER_TEMP}/wheel-tests/"
+          cp .github/scripts/report_backends.py "${RUNNER_TEMP}/"
+
+      - name: Check that the installed package is the one imported
+        working-directory: ${{ runner.temp }}/wheel-tests
+        run: |
+          "${RUNNER_TEMP}/wheel-env/bin/python" -c "
+          import hypyp
+          print('hypyp', hypyp.__version__, 'from', hypyp.__file__)
+          assert 'site-packages' in hypyp.__file__, 'the source tree was imported'
+          "
+
+      - name: Fetch the example data
+        uses: ./.github/actions/example-data
+        with:
+          python: ${{ runner.temp }}/wheel-env/bin/python
+
+      - name: Test with pytest (network blocked)
+        working-directory: ${{ runner.temp }}/wheel-tests
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+        run: |
+          set -o pipefail
+          "${RUNNER_TEMP}/wheel-env/bin/python" -m pytest tests/ -rsx | tee pytest.log
+
+      - name: Report the backends this job tested
+        if: always()
+        working-directory: ${{ runner.temp }}/wheel-tests
+        run: '"${RUNNER_TEMP}/wheel-env/bin/python" "${RUNNER_TEMP}/report_backends.py" pytest.log'
+
+  # GitHub's Apple Silicon runner executes numba, torch on CPU and MPS, and
+  # the Metal kernels (measured on macos-26 in a trial on 2026-12-16). The
+  # Intel runner is not used: there numba and torch do not install and Metal
+  # runs on a paravirtual device.
+  macos:
+    name: Test on macOS (numba, torch, MPS, Metal)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies with numba, torch and Metal
+        run: uv sync --locked --python 3.12 --extra numba --extra torch --extra metal --group dev
+
+      - name: Report the backends this job can execute
+        run: uv run --no-sync python .github/scripts/report_backends.py
+
+      - name: Fetch the example data
+        uses: ./.github/actions/example-data
+
+      - name: Test with pytest (network blocked)
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+        run: |
+          set -o pipefail
+          uv run --no-sync pytest tests/ -rsx | tee pytest.log
+
+      - name: Report the backends this job tested
+        if: always()
+        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log
+
+  # Three fNIRS tests fail on Windows for reasons in the tests themselves;
+  # tests/conftest.py marks them as strict expected failures on Windows only.
+  windows:
+    name: Test on Windows (numba and torch on CPU)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies with numba and torch
+        run: uv sync --locked --python 3.12 --extra numba --extra torch --group dev
+
+      - name: Report the backends this job can execute
+        run: uv run --no-sync python .github/scripts/report_backends.py
+
+      - name: Fetch the example data
+        uses: ./.github/actions/example-data
+
+      - name: Test with pytest (network blocked)
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+        run: |
+          set -o pipefail
+          uv run --no-sync pytest tests/ -rsx | tee pytest.log
+
+      - name: Report the backends this job tested
+        if: always()
+        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log

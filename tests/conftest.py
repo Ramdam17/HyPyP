@@ -1,9 +1,47 @@
 import pytest
 import os
+import sys
 from collections import namedtuple, OrderedDict
 import numpy as np
 import mne
 from hypyp import utils, analyses, datasets
+
+
+# Tests that fail on Windows for reasons inside the tests, measured on
+# GitHub's windows-latest runner on 2026-12-16. They are marked here rather
+# than in their own file, which belongs to the fNIRS code. Each entry gives
+# the test file, the test name, the exception it raises and the reason. The
+# marks are strict, so a fixed test turns the job red until its entry is
+# removed.
+WINDOWS_KNOWN_FAILURES = {
+    ("test_fnirs.py", "test_list_files"): (
+        AssertionError,
+        "the test expects an absolute path to start with '/'",
+    ),
+    ("test_fnirs.py", "test_save_study_to_disk"): (
+        PermissionError,
+        "the test reopens an open NamedTemporaryFile, which Windows forbids",
+    ),
+    ("test_fnirs.py", "test_save_study_df_to_disk"): (
+        PermissionError,
+        "the test reopens an open NamedTemporaryFile, which Windows forbids",
+    ),
+}
+
+
+def pytest_collection_modifyitems(config, items):
+    """Mark the known Windows failures as strict expected failures."""
+    if sys.platform != "win32":
+        return
+    for item in items:
+        known = WINDOWS_KNOWN_FAILURES.get((item.path.name, item.name))
+        if known is not None:
+            raises, reason = known
+            item.add_marker(
+                pytest.mark.xfail(
+                    raises=raises, strict=True, reason=f"Windows: {reason}"
+                )
+            )
 
 
 @pytest.fixture(scope="module")
