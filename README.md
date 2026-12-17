@@ -21,6 +21,8 @@ New contributors: Ryssa MOFFAT, Marine Gautier MARTINS, Rémy RAMADOUR, Patrice 
 
 `pip install HyPyP`
 
+MNE 1.7 to 1.9 do not import with SciPy 1.17 or later, because SciPy removed `scipy.special.sph_harm` and these MNE releases do not declare an upper bound on SciPy. A fresh installation gets a recent MNE and is not affected. If you need MNE 1.7 to 1.9, for example next to a package that pins it, keep SciPy below 1.17.
+
 ## Documentation
 
 HyPyP documentation of all the API functions is available online at [hypyp.readthedocs.io](https://hypyp.readthedocs.io/)

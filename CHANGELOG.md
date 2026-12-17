@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Minimum versions of the dependencies: the declared minimums are now versions with which the test suite passes, on Python 3.11 with every direct dependency at its minimum, and with each dependency alone at its minimum and the others at their newest versions. With the earlier minimums HyPyP did not import. matplotlib 3.7.2 → 3.8.4 and pandas 2.0.3 → 2.2.2 (earlier releases do not work with NumPy 2), meshio 5.3.4 → 5.3.5 (`np.string_`), MNE 1.3 → 1.7 (MNE 1.6 does not read the subject id of SNIRF files), numba 0.60 → 0.61.2 (the first release that accepts NumPy 2.2), torch 2.0 → 2.7 (earlier releases do not work with NumPy 2, return wrong PLV values on Apple GPUs in 2.3.0, or lack an operation that ACCorr needs on Apple GPUs up to 2.6), cupy-cuda12x 13.0 → 13.2 (13.0 and 13.1 do not accept NumPy 2). SciPy goes down from 1.17.1 to 1.13.0, so HyPyP can be installed next to packages that pin an older SciPy, such as Cedalion (#351). MNE 1.7 to 1.9 do not import with SciPy 1.17 or later; see the installation section of the README. The versions in `uv.lock` do not change
+
 ## [0.6.2] - 2026-10-04
 
 ### Fixed
