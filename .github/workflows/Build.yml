@@ -2,6 +2,18 @@ name: CI
 
 on: [push, workflow_call]
 
+# Every job only reads the repository; no job needs to write.
+permissions:
+  contents: read
+
+env:
+  # The test suite reads public example files that hypyp.datasets fetches
+  # from the HypypData repository into $MNE_DATA/HypypData. They are fetched
+  # once per job in a dedicated step (cached across runs), and the tests then
+  # run behind an unreachable proxy, so a test that reaches the network fails
+  # at once instead of depending on the availability of a remote server.
+  MNE_DATA: ${{ github.workspace }}/../mne_data
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -39,7 +51,96 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --locked --python ${{ matrix.python-version }} --group dev
 
-      - name: Test with pytest
-        run: uv run pytest tests/
+      - name: Restore the example data cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MNE_DATA }}/HypypData
+          key: hypypdata-${{ hashFiles('hypyp/datasets.py') }}
+
+      - name: Fetch the example data files
+        run: |
+          for attempt in 1 2 3; do
+            if uv run --no-sync python -c "from hypyp import datasets; [datasets.fetch(name) for name in sorted(datasets._REGISTRY)]"; then
+              exit 0
+            fi
+            echo "Fetch attempt ${attempt} failed; retrying in 30 s"
+            sleep 30
+          done
+          exit 1
+
+      - name: Test with pytest (network blocked)
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+        run: uv run --no-sync pytest tests/ -rs
+
+  # The build job installs no accelerated backend, so every numba and torch
+  # test is skipped there. This job runs them on CPU: numba from the lock,
+  # torch from the PyTorch CPU wheel index at the locked version (the PyPI
+  # Linux wheel pulls about 3 GB of CUDA libraries that a runner cannot use).
+  accelerated-cpu:
+    name: Test numba and torch backends (CPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies with numba
+        run: uv sync --locked --python 3.12 --extra numba --group dev
+
+      - name: Install the CPU build of torch at the locked version
+        run: |
+          TORCH_VERSION=$(uv run --no-sync python -c "import tomllib; lock = tomllib.load(open('uv.lock', 'rb')); print(next(p['version'] for p in lock['package'] if p['name'] == 'torch'))")
+          echo "Locked torch version: ${TORCH_VERSION}"
+          uv pip install "torch==${TORCH_VERSION}" --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Report the backends this job can execute
+        run: |
+          uv run --no-sync python -c "
+          import numba, torch
+          from hypyp.sync import base
+          print('numba', numba.__version__, '| torch', torch.__version__)
+          for flag in ('NUMBA_AVAILABLE', 'TORCH_AVAILABLE', 'MPS_AVAILABLE', 'CUDA_AVAILABLE', 'METAL_AVAILABLE', 'CUPY_AVAILABLE'):
+              print(flag, getattr(base, flag))
+          "
+
+      - name: Restore the example data cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MNE_DATA }}/HypypData
+          key: hypypdata-${{ hashFiles('hypyp/datasets.py') }}
+
+      - name: Fetch the example data files
+        run: |
+          for attempt in 1 2 3; do
+            if uv run --no-sync python -c "from hypyp import datasets; [datasets.fetch(name) for name in sorted(datasets._REGISTRY)]"; then
+              exit 0
+            fi
+            echo "Fetch attempt ${attempt} failed; retrying in 30 s"
+            sleep 30
+          done
+          exit 1
+
+      - name: Test with pytest (network blocked)
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+        run: |
+          set -o pipefail
+          uv run --no-sync pytest tests/ -rs | tee pytest.log
+
+      - name: Fail if a numba or torch test was skipped
+        run: |
+          if grep -E "SKIPPED.*(Numba|Torch) not available" pytest.log; then
+            echo "::error::numba or torch tests were skipped although both backends were installed"
+            exit 1
+          fi
