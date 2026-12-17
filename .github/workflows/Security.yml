@@ -1,0 +1,103 @@
+name: Security
+
+# Known vulnerabilities in the locked dependencies, and the consistency of the
+# generated docs/requirements.txt with uv.lock. Runs on every push, on pull
+# requests to master, and once a week, because a new advisory can concern a
+# lock file that has not changed.
+on:
+  push:
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    name: Audit of the locked dependencies
+    runs-on: ubuntu-latest
+    # Not blocking while uv.lock carries the advisories known on 2026-12-17.
+    # Remove this line in the pull request that regenerates the lock, so that
+    # any new advisory fails the job from then on.
+    continue-on-error: true
+    timeout-minutes: 15
+    env:
+      PIP_AUDIT_VERSION: "2.10.1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+
+      # Three scopes, from narrowest to widest: what a plain install of hypyp
+      # pulls in, the same with every extra, and everything the lock holds
+      # (development and documentation groups included). The exports carry
+      # the lock's hashes, so pip-audit reads exact versions and installs
+      # nothing.
+      - name: Audit uv.lock with pip-audit
+        run: |
+          mkdir -p audit
+          status=0
+          {
+            echo "## Known vulnerabilities in uv.lock"
+            echo
+            echo "pip-audit ${PIP_AUDIT_VERSION}, advisory data from the PyPI vulnerability service."
+            echo
+            echo "| Scope | Packages audited | Advisories | Packages affected |"
+            echo "|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for scope in runtime extras all; do
+            case "$scope" in
+              runtime) flags="--no-dev" ;;
+              extras)  flags="--no-dev --all-extras" ;;
+              all)     flags="--all-extras --all-groups" ;;
+            esac
+            echo "::group::Scope ${scope} (uv export ${flags})"
+            uv export --frozen --no-emit-project $flags --output-file "audit/requirements-${scope}.txt"
+            rc=0
+            uvx "pip-audit==${PIP_AUDIT_VERSION}" \
+              --requirement "audit/requirements-${scope}.txt" \
+              --require-hashes --disable-pip --progress-spinner off \
+              --format json --output "audit/pip-audit-${scope}.json" || rc=$?
+            echo "pip-audit exit code: ${rc} (1 means vulnerabilities were found)"
+            python3 .github/scripts/summarise_pip_audit.py "$scope" "audit/pip-audit-${scope}.json" >> "$GITHUB_STEP_SUMMARY"
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then status=1; fi
+          done
+          python3 .github/scripts/summarise_pip_audit.py --details audit/pip-audit-all.json >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Keep the audit reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pip-audit
+          path: audit/
+
+  docs-requirements:
+    name: docs/requirements.txt matches uv.lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+
+      # Read the Docs installs docs/requirements.txt, which
+      # update_docs_requirements.sh generates from the docs group of uv.lock.
+      # A lock update that is not followed by the script leaves the
+      # documentation build on the old versions; this step says so. The
+      # comment lines are left out because they name the output file.
+      - name: Compare with a fresh export
+        run: |
+          uv export --frozen --no-hashes --only-group docs --output-file /tmp/docs-requirements.txt
+          if diff -u <(grep -v '^#' docs/requirements.txt) <(grep -v '^#' /tmp/docs-requirements.txt); then
+            echo "docs/requirements.txt matches the docs group of uv.lock."
+          else
+            echo "::error file=docs/requirements.txt::docs/requirements.txt differs from the docs group of uv.lock; run update_docs_requirements.sh and commit the result."
+            exit 1
+          fi

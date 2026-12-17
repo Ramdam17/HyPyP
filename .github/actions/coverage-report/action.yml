@@ -27,6 +27,9 @@ runs:
       env:
         COVERAGE_FILE: ${{ inputs.data-file }}
         REPORT_DIR: ${{ runner.temp }}/coverage-${{ inputs.name }}
+        # The interpreter command is passed through the environment and
+        # word-split by the shell, never pasted into the script text.
+        PYTHON_CMD: ${{ inputs.python }}
       run: |
         mkdir -p "${REPORT_DIR}"
         if [ ! -f "${COVERAGE_FILE}" ]; then
@@ -34,9 +37,9 @@ runs:
           exit 0
         fi
         cp "${COVERAGE_FILE}" "${REPORT_DIR}/coverage.data"
-        ${{ inputs.python }} -m coverage report -m | tee "${REPORT_DIR}/coverage.txt"
-        ${{ inputs.python }} -m coverage report -m --format=markdown > "${REPORT_DIR}/coverage.md"
-        ${{ inputs.python }} -m coverage xml -o "${REPORT_DIR}/coverage.xml"
+        ${PYTHON_CMD} -m coverage report -m | tee "${REPORT_DIR}/coverage.txt"
+        ${PYTHON_CMD} -m coverage report -m --format=markdown > "${REPORT_DIR}/coverage.md"
+        ${PYTHON_CMD} -m coverage xml -o "${REPORT_DIR}/coverage.xml"
         {
           echo "## Lines of hypyp never executed in this job"
           echo

@@ -21,9 +21,12 @@ runs:
 
     - name: Fetch the example data files
       shell: bash
+      env:
+        # Passed through the environment, never pasted into the script text.
+        PYTHON_CMD: ${{ inputs.python }}
       run: |
         for attempt in 1 2 3; do
-          if ${{ inputs.python }} -c "from hypyp import datasets; [datasets.fetch(name) for name in sorted(datasets._REGISTRY)]"; then
+          if ${PYTHON_CMD} -c "from hypyp import datasets; [datasets.fetch(name) for name in sorted(datasets._REGISTRY)]"; then
             exit 0
           fi
           echo "Fetch attempt ${attempt} failed; retrying in 30 s"

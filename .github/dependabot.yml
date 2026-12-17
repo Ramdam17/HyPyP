@@ -1,0 +1,47 @@
+# Dependabot configuration.
+#
+# Python dependencies: security updates only, grouped so that one pull
+# request carries every security fix of uv.lock instead of one pull request
+# per package. Version updates are switched off (open-pull-requests-limit: 0
+# disables them and leaves security updates untouched); the lock file is
+# refreshed on purpose, with a full test run, not package by package.
+#
+# GitHub Actions: version updates once a month, grouped, because every action
+# is pinned to a commit SHA and someone has to move the pins.
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    groups:
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # docs/requirements.txt is generated from uv.lock by
+  # update_docs_requirements.sh and must not be edited by hand; the Security
+  # workflow checks that it matches the lock. Dependabot is told to leave it
+  # alone, so a fix reaches it through uv.lock and the script.
+  - package-ecosystem: "pip"
+    directory: "/docs"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "monthly"
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
