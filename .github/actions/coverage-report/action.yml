@@ -1,0 +1,53 @@
+name: Coverage report
+description: >
+  Publish the lines of hypyp that the tests of this job never executed: the
+  per-file table with its "Missing" column goes to the job summary and to the
+  log, and the table, the XML report and the raw data file are uploaded as an
+  artifact named coverage-<name>. Statements inside functions compiled by
+  numba are never seen by coverage.py while compilation is on; the job that
+  runs a pass with NUMBA_DISABLE_JIT=1 combines both passes before calling
+  this action.
+
+inputs:
+  name:
+    description: Suffix of the artifact name, unique per job of a run.
+    required: true
+  data-file:
+    description: Coverage data file to report, absolute or relative to the workspace.
+    default: .coverage
+  python:
+    description: Command that runs the Python interpreter where coverage is installed.
+    default: uv run --no-sync python
+
+runs:
+  using: composite
+  steps:
+    - name: Write the coverage reports
+      shell: bash
+      env:
+        COVERAGE_FILE: ${{ inputs.data-file }}
+        REPORT_DIR: ${{ runner.temp }}/coverage-${{ inputs.name }}
+      run: |
+        mkdir -p "${REPORT_DIR}"
+        if [ ! -f "${COVERAGE_FILE}" ]; then
+          echo "No coverage data at ${COVERAGE_FILE}: the tests did not run." | tee -a "${GITHUB_STEP_SUMMARY}"
+          exit 0
+        fi
+        cp "${COVERAGE_FILE}" "${REPORT_DIR}/coverage.data"
+        ${{ inputs.python }} -m coverage report -m | tee "${REPORT_DIR}/coverage.txt"
+        ${{ inputs.python }} -m coverage report -m --format=markdown > "${REPORT_DIR}/coverage.md"
+        ${{ inputs.python }} -m coverage xml -o "${REPORT_DIR}/coverage.xml"
+        {
+          echo "## Lines of hypyp never executed in this job"
+          echo
+          echo "Every file of the package, with the line numbers that no test executed."
+          echo
+          cat "${REPORT_DIR}/coverage.md"
+        } >> "${GITHUB_STEP_SUMMARY}"
+
+    - name: Upload the coverage reports
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-${{ inputs.name }}
+        path: ${{ runner.temp }}/coverage-${{ inputs.name }}
+        if-no-files-found: warn

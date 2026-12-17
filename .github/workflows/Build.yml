@@ -66,11 +66,17 @@ jobs:
           NO_PROXY: ""
         run: |
           set -o pipefail
-          uv run --no-sync pytest tests/ -rsx | tee pytest.log
+          uv run --no-sync pytest tests/ -rsx --cov=hypyp --cov-report= | tee pytest.log
 
       - name: Report the backends this job tested
         if: always()
         run: uv run --no-sync python .github/scripts/report_backends.py pytest.log
+
+      - name: Report the lines never executed
+        if: always()
+        uses: ./.github/actions/coverage-report
+        with:
+          name: build-py${{ matrix.python-version }}
 
   # The build job installs no accelerated backend, so every numba and torch
   # test is skipped there. This job runs them on CPU: numba from the lock,
@@ -79,6 +85,7 @@ jobs:
   accelerated-cpu:
     name: Test numba and torch backends (CPU)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -110,18 +117,43 @@ jobs:
           NO_PROXY: ""
         run: |
           set -o pipefail
-          uv run --no-sync pytest tests/ -rsx | tee pytest.log
+          uv run --no-sync pytest tests/ -rsx --cov=hypyp --cov-report= | tee pytest.log
 
-      - name: Report the backends this job tested
+      - name: Report the backends this job tested, and fail if numba or torch was not
         if: always()
-        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log
+        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log --expect numba,torch
 
-      - name: Fail if a numba or torch test was skipped
+      # Coverage cannot see inside functions that numba compiles, so the
+      # tests that select the numba backend run a second time with
+      # compilation disabled: the kernel bodies then execute as Python and
+      # their lines are recorded. This pass shows that the kernels are
+      # reached; the compiled pass above is the one that checks their results.
+      - name: Run the numba tests again without compilation, for coverage
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: ""
+          NUMBA_DISABLE_JIT: "1"
+          COVERAGE_FILE: .coverage.nojit
         run: |
-          if grep -E "SKIPPED.*(Numba|Torch) not available" pytest.log; then
-            echo "::error::numba or torch tests were skipped although both backends were installed"
-            exit 1
-          fi
+          set -o pipefail
+          uv run --no-sync pytest tests/ -k numba -rsx --cov=hypyp --cov-report= | tee pytest-nojit.log
+
+      - name: Combine the compiled and uncompiled coverage
+        if: always()
+        run: |
+          inputs=""
+          for f in .coverage .coverage.nojit; do
+            if [ -f "$f" ]; then inputs="$inputs $f"; else echo "::warning::$f is missing from the combined coverage"; fi
+          done
+          uv run --no-sync coverage combine --keep --data-file=.coverage.combined $inputs
+
+      - name: Report the lines never executed
+        if: always()
+        uses: ./.github/actions/coverage-report
+        with:
+          name: accelerated-cpu
+          data-file: .coverage.combined
 
   # Runs the suite with every direct dependency at the lowest version that
   # pyproject.toml allows (uv's lowest-direct resolution, numba extra
@@ -151,11 +183,12 @@ jobs:
 
       - name: Install them with the locked test runner
         run: |
-          read PYTEST_VERSION PYTEST_MOCK_VERSION < <(uv run --no-project --python 3.11 python -c "import tomllib; lock = tomllib.load(open('uv.lock', 'rb')); v = {p['name']: p['version'] for p in lock['package']}; print(v['pytest'], v['pytest-mock'])")
-          echo "Locked pytest ${PYTEST_VERSION}, pytest-mock ${PYTEST_MOCK_VERSION}"
+          read PYTEST_VERSION PYTEST_MOCK_VERSION PYTEST_COV_VERSION COVERAGE_VERSION < <(uv run --no-project --python 3.11 python -c "import tomllib; lock = tomllib.load(open('uv.lock', 'rb')); v = {p['name']: p['version'] for p in lock['package']}; print(v['pytest'], v['pytest-mock'], v['pytest-cov'], v['coverage'])")
+          echo "Locked pytest ${PYTEST_VERSION}, pytest-mock ${PYTEST_MOCK_VERSION}, pytest-cov ${PYTEST_COV_VERSION}, coverage ${COVERAGE_VERSION}"
           uv venv --python 3.11 "${RUNNER_TEMP}/min-env"
           uv pip install --python "${RUNNER_TEMP}/min-env" -r "${RUNNER_TEMP}/min-requirements.txt" \
-            "pytest==${PYTEST_VERSION}" "pytest-mock==${PYTEST_MOCK_VERSION}"
+            "pytest==${PYTEST_VERSION}" "pytest-mock==${PYTEST_MOCK_VERSION}" \
+            "pytest-cov==${PYTEST_COV_VERSION}" "coverage==${COVERAGE_VERSION}"
           uv pip install --python "${RUNNER_TEMP}/min-env" --no-deps -e .
           uv pip freeze --python "${RUNNER_TEMP}/min-env"
 
@@ -171,11 +204,18 @@ jobs:
           NO_PROXY: ""
         run: |
           set -o pipefail
-          "${RUNNER_TEMP}/min-env/bin/python" -m pytest tests/ -rsx | tee pytest.log
+          "${RUNNER_TEMP}/min-env/bin/python" -m pytest tests/ -rsx --cov=hypyp --cov-report= | tee pytest.log
 
       - name: Report the backends this job tested
         if: always()
         run: '"${RUNNER_TEMP}/min-env/bin/python" .github/scripts/report_backends.py pytest.log'
+
+      - name: Report the lines never executed
+        if: always()
+        uses: ./.github/actions/coverage-report
+        with:
+          name: minimum-versions
+          python: ${{ runner.temp }}/min-env/bin/python
 
   # Builds the sdist, then the wheel from the sdist, installs the wheel next
   # to the locked development dependencies in a fresh environment, and runs
@@ -248,12 +288,20 @@ jobs:
           NO_PROXY: ""
         run: |
           set -o pipefail
-          "${RUNNER_TEMP}/wheel-env/bin/python" -m pytest tests/ -rsx | tee pytest.log
+          "${RUNNER_TEMP}/wheel-env/bin/python" -m pytest tests/ -rsx --cov=hypyp --cov-report= | tee pytest.log
 
       - name: Report the backends this job tested
         if: always()
         working-directory: ${{ runner.temp }}/wheel-tests
         run: '"${RUNNER_TEMP}/wheel-env/bin/python" "${RUNNER_TEMP}/report_backends.py" pytest.log'
+
+      - name: Report the lines never executed
+        if: always()
+        uses: ./.github/actions/coverage-report
+        with:
+          name: wheel
+          data-file: ${{ runner.temp }}/wheel-tests/.coverage
+          python: ${{ runner.temp }}/wheel-env/bin/python
 
   # GitHub's Apple Silicon runner executes numba, torch on CPU and MPS, and
   # the Metal kernels (measured on macos-26 in a trial on 2026-12-16). The
@@ -288,11 +336,17 @@ jobs:
           NO_PROXY: ""
         run: |
           set -o pipefail
-          uv run --no-sync pytest tests/ -rsx | tee pytest.log
+          uv run --no-sync pytest tests/ -rsx --cov=hypyp --cov-report= | tee pytest.log
 
-      - name: Report the backends this job tested
+      - name: Report the backends this job tested, and fail if one of them was not
         if: always()
-        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log
+        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log --expect numba,torch,mps,metal
+
+      - name: Report the lines never executed
+        if: always()
+        uses: ./.github/actions/coverage-report
+        with:
+          name: macos
 
   # Three fNIRS tests fail on Windows for reasons in the tests themselves;
   # tests/conftest.py marks them as strict expected failures on Windows only.
@@ -328,8 +382,14 @@ jobs:
           NO_PROXY: ""
         run: |
           set -o pipefail
-          uv run --no-sync pytest tests/ -rsx | tee pytest.log
+          uv run --no-sync pytest tests/ -rsx --cov=hypyp --cov-report= | tee pytest.log
 
-      - name: Report the backends this job tested
+      - name: Report the backends this job tested, and fail if numba or torch was not
         if: always()
-        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log
+        run: uv run --no-sync python .github/scripts/report_backends.py pytest.log --expect numba,torch
+
+      - name: Report the lines never executed
+        if: always()
+        uses: ./.github/actions/coverage-report
+        with:
+          name: windows
