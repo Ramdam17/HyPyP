@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- The lock moves torch from 2.10.0 to 2.13.0, whose Linux wheels on PyPI are built for CUDA 13 instead of CUDA 12; a driver that supports CUDA 13 is needed for the torch CUDA backend. The results of the torch MPS backend change by at most 1.6e-6 and those of ACCorr on the torch CUDA backend by at most 2.2e-16, both larger on a degenerate input whose phase is constant, where ACCorr is not well defined. Every other backend gives bit-identical results, and each torch version gives identical results from one run to the next
+
 ## [0.6.2] - 2026-10-04
 
 ### Fixed
